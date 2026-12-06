@@ -1,0 +1,15 @@
+{
+  "default": "anime",
+  "media": [
+    {
+      "id": "anime",
+      "label": "Anime",
+      "path": "data/anime"
+    },
+    {
+      "id": "vn",
+      "label": "Visual Novels",
+      "path": "data"
+    }
+  ]
+}
