@@ -1,88 +1,76 @@
-# VN Vector Map
+# Otaku Atlas — Anime, Manga & Visual Novel Embedding Atlas
 
-An interactive 2D WebGL embedding atlas of **15,000 visual novels** from [VNDB](https://vndb.org/). Search any title, explore semantic & taste clusters, and inspect nearest neighbors computed in the **original 512-D blended space**.
+An interactive 2D semantic map of **15,000 anime**, **15,000 manga**, and **15,000 visual novels**, built from text descriptions, community tags, and (for VNs) user rating patterns.
 
-**Why:** Visual novel discovery is fragmented across thousands of untranslated, niche, and multi-genre titles. This project maps the medium into a single navigable atlas combining plot descriptions, community tags, and user voting patterns.
+> ![Otaku Atlas Screenshot Placeholder](docs/screenshot_placeholder.png)
 
-> **[Live Demo](#)** · **[Screenshot](web/)** *(run `make serve` to preview locally at `http://localhost:8000`)*
-
-## Pipeline Architecture
+## Pipeline
 
 ```
-VNDB Dumps (d14) ─▶ [1. ingest] ─▶ data/raw/*.parquet
-                                        │
-                                        ▼
-                                  [2. clean] ─▶ data/interim/vns.parquet (15k VNs)
-                                        │
-                    ┌───────────────────┴───────────────────┐
-                    ▼                                       ▼
-             [3. embed_text]                        [4. embed_tag_taste]
-        (all-MiniLM-L6-v2, 384d)               (Tag SVD 64d + Taste SVD 64d)
-                    └───────────────────┬───────────────────┘
-                                        ▼
-                            embeddings_blended.npy (512d)
-                                        │
-                    ┌───────────────────┼───────────────────┐
-                    ▼                   ▼                   ▼
-           [5. reduce_cluster]    [6. evaluate]      [7. export_web]
-          (2D/10D UMAP + HDBSCAN) (metrics & NB)   (web/data/*.json, 3.62 MB gz)
-                                                            │
-                                                            ▼
-                                                      [8. Frontend]
-                                                  (deck.gl WebGL atlas)
+AniList GraphQL (Anime, Manga) / VNDB Dumps (VN)
+   └─▶ Clean & Normalize (shared Parquet contract)
+         └─▶ Text Embeddings (all-MiniLM-L6-v2, no creator names)
+         └─▶ Tag SVD Embeddings (+ Taste SVD for VN)
+               └─▶ UMAP (2D layout + 10D clustering) & HDBSCAN + TF-IDF Labels
+                     └─▶ Evaluation (held-out tags, relation recall, silhouette, cross-creator)
+                           └─▶ Web Export (deck.gl OrthographicView + lazy per-tab loading)
 ```
 
-## Evaluation
-
-We compare single-modality spaces, a `text+tag` ablation, and the full `text+tag+taste` blend against a random baseline.
-
-- **Same-Dev@10 (non-circular)**: Fraction of top-10 cosine neighbors sharing at least one developer (developers are *never* included in any embedding).
-- **Tag Jaccard@10**: Mean Jaccard similarity of top tags between a VN and its 10 nearest neighbors. *(Note: circular for `tag` and `blend` since tags are part of their inputs; `text` and `taste` are unbiased.)*
-- **Rel Recall@50**: Fraction of sequel/fandisc/prequel relations appearing in the top-50 neighbors. *(Note: `text` includes the VN title, which gives sequels partial lexical overlap.)*
-- **Taste coverage**: `9,062 / 15,000` VNs (`60.4%`) have `>= 20` user votes and receive non-zero taste vectors; the remaining `39.6%` fall back to `text+tag`.
-
-| Space | Same-Dev@10 (Non-Circular) | Tag Jaccard@10 | Rel Recall@50 |
-| :--- | :---: | :---: | :---: |
-| `random` baseline | 0.0018 | 0.0532 | — |
-| `taste` (64d SVD) | 0.0518 | 0.0829 | 0.3244 |
-| `text` (384d MiniLM) | 0.0689 | 0.1051 | 0.7507 |
-| `tag` (64d SVD) | 0.0770 | 0.2234* | 0.5221 |
-| `text+tag` (ablation) | 0.1066 | — | — |
-| `blend` (`text+tag+taste`) | **0.1175** | 0.1811* | **0.7968** |
-
-*\*Circular: `tag` and `blend` encode tags directly.*
-
-### 2D UMAP Tradeoff
-- `n_neighbors=25, min_dist=0.10` improves cluster separation (`silhouette = 0.3533`, `purity = 0.8638`) over `n_neighbors=15, min_dist=0.05` (`0.2977`, `0.8495`), at a small cost to local neighborhood preservation (`trustworthiness = 0.8869` vs `0.8900`).
-- *Note: Silhouette and purity are measured on the same UMAP space HDBSCAN clustered, which inflates absolute values.*
-
-### Example Nearest Neighbors (512-D Blended Space)
-- **Steins;Gate** *(Nitroplus)* → *STEINS;GATE 0* (MAGES.), *STEINS;GATE: Linear Bounded Phenogram* (Nitroplus), *Anomie* (Cascade of Leaves), *Root Double* (Regista), *CHAOS;CHILD* (MAGES.)
-- **CLANNAD** *(Key)* → *永遠の終わりに* (Tama Soft), *Kanon* (Key), *Lost Between the Lines* (5次元), *AIR* (Key), *ミナミからの手紙* (#define)
-- **The House in Fata Morgana** *(NOVECT)* → *A Requiem for Innocence* (NOVECT), *Reincarnation* (NOVECT), *The Sekimeiya: Spun Glass* (Trinitite Team), *Misericorde: Volume One* (XEECEE)
-
-## Usage
-
-Run individual modules via `Makefile`:
+## Quickstart
 
 ```bash
-make ingest
-make clean
-make embed-text
-make embed-tag-taste
-make reduce-cluster
-make evaluate
-make export-web
-make serve   # serves web/ at http://localhost:8000
-make test    # runs pytest across tests/
+# Run full pipeline for a medium (anime, manga, or vn)
+make all MEDIUM=anime
+make all MEDIUM=manga
+make all MEDIUM=vn
+
+# Serve the interactive web app
+make serve
+# Open http://localhost:8000
 ```
 
-## Content Safety & Licensing
+## Evaluation Metrics
 
-- **Explicit content**: 18+ / adult-tagged VNs are hidden by default behind a UI toggle, and explicit cover images are blurred using VNDB's `image_sexual` and `image_violence` ratings.
-- **VNDB Attribution**: Data is sourced from [VNDB](https://vndb.org/d14) official database dumps under the **Open Database License (ODbL)**. Cover images are hotlinked directly from VNDB's image host (`t.vndb.org`) rather than redistributed.
+- **`tag_agreement@10`**: Mean Jaccard similarity of tags between each item and its `k=10` nearest cosine neighbors in the embedding space.
+- **`heldout_tag@10`**: Mean Jaccard similarity on a random 30% held-out subset of tags (avoids circularity for tag-based vectors).
+- **`relation_recall@50`**: Fraction of related titles (sequels, prequels, adaptations, sources) found in the top `k=50` cosine neighbors.
+- **`silhouette_orig`**: Cosine silhouette score of HDBSCAN clusters computed in the **original** high-dimensional embedding space (excluding noise `-1`).
+- **`cross_creator@10`**: For the top 20 most popular titles, fraction of top-10 neighbors made by a **different** studio, author, or developer.
+
+### Anime Results (15,000 items)
+
+| variant | tag_agreement@10 | heldout_tag@10 | relation_recall@50 | silhouette_orig | cross_creator@10 |
+| --- | --- | --- | --- | --- | --- |
+| random_baseline | 0.0516 | 0.0516 | 0.0036 | 0.0000 | N/A |
+| text_only | 0.2074 | 0.0647 | 0.7438 | -0.0138 | 0.550 |
+| tag_only | 0.4098 | 0.1188 | 0.4396 | 0.1792 | 0.650 |
+| text+tag | 0.3756 | 0.1088 | 0.6958 | 0.0958 | 0.525 |
+
+### Manga Results (15,000 items)
+
+| variant | tag_agreement@10 | heldout_tag@10 | relation_recall@50 | silhouette_orig | cross_creator@10 |
+| --- | --- | --- | --- | --- | --- |
+| random_baseline | 0.0739 | 0.0739 | 0.0027 | 0.0000 | N/A |
+| text_only | 0.2109 | 0.0722 | 0.7036 | -0.0199 | 0.705 |
+| tag_only | 0.4444 | 0.1404 | 0.3441 | 0.1215 | 0.915 |
+| text+tag | 0.4035 | 0.1269 | 0.6625 | 0.0740 | 0.785 |
+
+### Visual Novels Results (15,000 items)
+
+| variant | tag_agreement@10 | heldout_tag@10 | relation_recall@50 | silhouette_orig | cross_creator@10 |
+| --- | --- | --- | --- | --- | --- |
+| random_baseline | 0.0517 | 0.0517 | 0.0026 | 0.0000 | N/A |
+| text_only | 0.1054 | 0.0304 | 0.5319 | -0.0414 | 0.740 |
+| tag_only | 0.2235 | 0.0623 | 0.3891 | -0.0328 | 0.875 |
+| text+tag+taste | 0.1815 | 0.0515 | 0.6155 | 0.0592 | 0.705 |
 
 ## Limitations
 
-- **UMAP distances are only locally meaningful**: Global distances and relative cluster positions in 2D should not be over-interpreted. Nearest-neighbor lines in the UI are computed in the **original 512-D blended space**, not 2D.
-- **Popularity & language bias**: Filtering to the top 15,000 VNs by votecount favors Japanese (`10,919`) and English (`3,312`) releases with active VNDB readership.
+- **UMAP distances are only locally meaningful**: Global distances and cluster positions in 2D UMAP do not preserve true high-dimensional distances; nearest-neighbor lookups are computed in the original embedding space.
+- **Popularity bias**: Datasets are capped at the top 15,000 titles by popularity/votecount, and popular titles have denser tag/description coverage.
+- **English/Japanese bias**: Text embeddings (`all-MiniLM-L6-v2`) primarily reflect English synopses and romanized/English titles.
+
+## Data Attribution
+
+- **Anime & Manga**: Metadata sourced via the [AniList GraphQL API](https://anilist.co/) in accordance with AniList's API terms (rate-limited, cached locally, cover images hotlinked rather than redistributed).
+- **Visual Novels**: Metadata sourced from [VNDB](https://vndb.org/) database dumps under the [ODbL](https://opendatacommons.org/licenses/odbl/) license.
