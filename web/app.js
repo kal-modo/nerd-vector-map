@@ -272,10 +272,15 @@ function renderLayers() {
   }
 
   if (state.zoom < 10.5) {
+    const showAdult = document.getElementById("toggle-adult").checked;
+    const visibleClusters = new Set(state.filtered.map((p) => p.cluster));
+    const clusterLabels = state.clusters.filter(
+      (c) => visibleClusters.has(c.id) && (showAdult || !isAdultTag(c.label))
+    );
     layers.push(
       new deck.TextLayer({
         id: "cluster-labels",
-        data: state.clusters,
+        data: clusterLabels,
         getPosition: (d) => [d.centroid[0], d.centroid[1]],
         getText: (d) => d.label,
         getColor: [235, 240, 255, 200],
