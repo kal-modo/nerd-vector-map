@@ -1,11 +1,16 @@
-/* VN Vector Map — deck.gl OrthographicView atlas */
+/* Otaku Atlas — deck.gl OrthographicView multi-medium atlas */
 
 const NEON_PALETTE = [
   [0, 240, 255], [255, 64, 160], [120, 255, 100], [255, 200, 40],
   [170, 100, 255], [255, 110, 60], [60, 180, 255], [255, 255, 110],
 ];
 
+const DEFAULT_VIEW = { target: [0, 0, 0], zoom: 8.2, minZoom: 5, maxZoom: 16 };
+const tabCache = new Map();
+
 const state = {
+  medium: "anime",
+  manifest: null,
   points: [],
   filtered: [],
   byId: new Map(),
@@ -13,7 +18,7 @@ const state = {
   clusters: [],
   selected: null,
   zoom: 8.2,
-  viewState: { target: [0, 0, 0], zoom: 8.2, minZoom: 5, maxZoom: 16 },
+  viewState: { ...DEFAULT_VIEW },
 };
 
 function clusterColor(cid) {
@@ -24,17 +29,90 @@ function clusterColor(cid) {
 
 let deckgl = null;
 
-async function init() {
+async function loadTabData(medium) {
+  if (tabCache.has(medium)) {
+    return tabCache.get(medium);
+  }
+  const entry = (state.manifest?.media || []).find((m) => m.id === medium);
+  const basePath = entry ? entry.path : (medium === "vn" ? "data" : `data/${medium}`);
   const [pts, nbrs, cls] = await Promise.all([
-    fetch("data/points.json").then((r) => r.json()),
-    fetch("data/neighbors.json").then((r) => r.json()),
-    fetch("data/clusters.json").then((r) => r.json()),
+    fetch(`${basePath}/points.json`).then((r) => r.json()),
+    fetch(`${basePath}/neighbors.json`).then((r) => r.json()),
+    fetch(`${basePath}/clusters.json`).then((r) => r.json()),
   ]);
+  const byId = new Map();
+  pts.forEach((p) => byId.set(p.id, p));
+  const cached = {
+    points: pts,
+    byId,
+    neighbors: nbrs,
+    clusters: cls,
+    viewState: { ...DEFAULT_VIEW },
+    search: "",
+    selected: null,
+  };
+  tabCache.set(medium, cached);
+  return cached;
+}
 
-  state.points = pts;
-  state.neighbors = nbrs;
-  state.clusters = cls;
-  pts.forEach((p) => state.byId.set(p.id, p));
+async function switchTab(medium) {
+  const prev = tabCache.get(state.medium);
+  if (prev) {
+    prev.viewState = state.viewState;
+    prev.search = document.getElementById("search-input").value;
+    prev.selected = state.selected;
+  }
+
+  state.medium = medium;
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.medium === medium);
+  });
+  document.querySelectorAll(".vn-only").forEach((el) => el.classList.toggle("hidden", medium !== "vn"));
+  document.querySelectorAll(".anime-manga-only").forEach((el) => el.classList.toggle("hidden", medium === "vn"));
+
+  const overlay = document.getElementById("loading-overlay");
+  overlay.classList.remove("hidden");
+  try {
+    const data = await loadTabData(medium);
+    state.points = data.points;
+    state.byId = data.byId;
+    state.neighbors = data.neighbors;
+    state.clusters = data.clusters;
+    state.viewState = { ...data.viewState };
+    state.zoom = state.viewState.zoom;
+    state.selected = data.selected;
+    document.getElementById("search-input").value = data.search || "";
+    if (state.selected) {
+      renderDetail(state.selected);
+    } else {
+      document.getElementById("right-panel").classList.add("hidden");
+    }
+    if (deckgl) {
+      deckgl.setProps({ initialViewState: state.viewState });
+    }
+    applyFilters();
+  } finally {
+    overlay.classList.add("hidden");
+  }
+}
+
+async function init() {
+  try {
+    state.manifest = await fetch("data/manifest.json").then((r) => r.json());
+  } catch {
+    state.manifest = { default: "anime", media: [{ id: "anime", label: "Anime", path: "data/anime" }] };
+  }
+
+  const available = new Set((state.manifest.media || []).map((m) => m.id));
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const m = btn.dataset.medium;
+    if (!available.has(m)) {
+      btn.disabled = true;
+      btn.title = `${btn.textContent} not exported yet`;
+    } else {
+      btn.addEventListener("click", () => switchTab(m));
+    }
+  });
 
   deckgl = new deck.DeckGL({
     container: "map-container",
@@ -48,26 +126,31 @@ async function init() {
     },
     getTooltip: ({ object }) =>
       object && object.title
-        ? { text: `${object.title} (${object.year || "?"}) • ${object.olang || "?"}` }
+        ? { text: `${object.title} (${object.year || "?"})` }
         : null,
   });
 
   bindControls();
-  applyFilters();
+  await switchTab(state.manifest.default || "anime");
 }
 
 function applyFilters() {
+  const fmt = document.getElementById("filter-format").value;
   const lang = document.getElementById("filter-lang").value;
   const len = document.getElementById("filter-length").value;
-  const yMin = parseInt(document.getElementById("filter-year-min").value || "1980", 10);
-  const yMax = parseInt(document.getElementById("filter-year-max").value || "2026", 10);
+  const yMin = parseInt(document.getElementById("filter-year-min").value || "1960", 10);
+  const yMax = parseInt(document.getElementById("filter-year-max").value || "2029", 10);
   const minRating = parseFloat(document.getElementById("filter-rating").value || "0");
   const showAdult = document.getElementById("toggle-adult").checked;
 
   state.filtered = state.points.filter((p) => {
     if (!showAdult && p.adult_flag) return false;
-    if (lang && p.olang !== lang) return false;
-    if (len && String(p.length) !== len) return false;
+    if (state.medium === "vn") {
+      if (lang && p.olang !== lang) return false;
+      if (len && String(p.length) !== len) return false;
+    } else {
+      if (fmt && p.format !== fmt && p.status !== fmt) return false;
+    }
     if (p.year && (p.year < yMin || p.year > yMax)) return false;
     if (minRating > 0 && (p.rating === null || p.rating < minRating)) return false;
     return true;
@@ -100,16 +183,26 @@ function renderDetail(vn) {
   if (vn.image_url) {
     cover.src = vn.image_url;
     cover.style.display = "block";
-    const isExplicit = (vn.image_sexual || 0) > 1.0 || (vn.image_violence || 0) > 1.0;
+    const isExplicit = vn.adult_flag || (vn.image_sexual || 0) > 1.0 || (vn.image_violence || 0) > 1.0;
     cover.classList.toggle("blurred", isExplicit && !showAdult);
   } else {
     cover.style.display = "none";
   }
 
   document.getElementById("detail-title").textContent = vn.title;
-  const devs = (vn.developers || []).join(", ") || "Unknown";
+  let extraMeta = "";
+  if (state.medium === "anime") {
+    const studios = (vn.studios || []).join(", ") || "Unknown";
+    extraMeta = `${vn.format || "?"} • ${vn.episodes ?? "?"} eps • ${vn.season || ""} • Studio: ${studios}`;
+  } else if (state.medium === "manga") {
+    const authors = (vn.authors || []).join(", ") || "Unknown";
+    extraMeta = `${vn.status || "?"} • ${vn.chapters ?? "?"} ch • Author: ${authors}`;
+  } else {
+    const devs = (vn.developers || []).join(", ") || "Unknown";
+    extraMeta = `${vn.olang || "?"} • Length: ${vn.length ?? "?"} • Dev: ${devs}`;
+  }
   document.getElementById("detail-meta").textContent =
-    `${vn.year || "?"} • ${vn.olang || "?"} • Rating: ${vn.rating ?? "N/A"} (${vn.votecount} votes) • Dev: ${devs}`;
+    `${vn.year || "?"} • Rating: ${vn.rating ?? "N/A"} (${vn.votecount} votes) • ${extraMeta}`;
 
   const tagsEl = document.getElementById("detail-tags");
   tagsEl.innerHTML = "";
@@ -203,7 +296,7 @@ function renderLayers() {
 }
 
 function bindControls() {
-  ["filter-lang", "filter-length", "filter-year-min", "filter-year-max", "toggle-adult"].forEach((id) => {
+  ["filter-format", "filter-lang", "filter-length", "filter-year-min", "filter-year-max", "toggle-adult"].forEach((id) => {
     document.getElementById(id).addEventListener("change", () => {
       applyFilters();
       if (state.selected) renderDetail(state.selected);

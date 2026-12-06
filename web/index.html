@@ -3,17 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>VN Vector Map — Visual Novel Embedding Atlas</title>
+  <title>Otaku Atlas — Anime, Manga &amp; VN Embedding Atlas</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/deck.gl@9.0.16/dist.min.js"></script>
 </head>
 <body>
   <div id="map-container"></div>
 
+  <!-- Top Tab Bar -->
+  <nav id="tab-bar" class="tab-bar" aria-label="Media tabs">
+    <button class="tab-btn active" data-medium="anime">Anime</button>
+    <button class="tab-btn" data-medium="manga">Manga</button>
+    <button class="tab-btn" data-medium="vn">Visual Novels</button>
+  </nav>
+
+  <div id="loading-overlay" class="loading-overlay hidden">Loading map data…</div>
+
   <!-- Left Panel: Search & Filters -->
   <aside id="left-panel" class="panel">
     <div class="panel-header">
-      <h1>VN Vector Map</h1>
+      <h1>Otaku Atlas</h1>
       <span id="counter" class="counter">0 / 0</span>
     </div>
 
@@ -23,7 +32,20 @@
     </div>
 
     <div class="filters">
-      <label>Language
+      <label class="anime-manga-only">Format
+        <select id="filter-format">
+          <option value="">All</option>
+          <option value="TV">TV</option>
+          <option value="MOVIE">Movie</option>
+          <option value="OVA">OVA</option>
+          <option value="ONA">ONA</option>
+          <option value="SPECIAL">Special</option>
+          <option value="TV_SHORT">TV Short</option>
+          <option value="MUSIC">Music</option>
+        </select>
+      </label>
+
+      <label class="vn-only hidden">Language
         <select id="filter-lang">
           <option value="">All</option>
           <option value="ja">Japanese (ja)</option>
@@ -34,7 +56,7 @@
         </select>
       </label>
 
-      <label>Length
+      <label class="vn-only hidden">Length
         <select id="filter-length">
           <option value="">All</option>
           <option value="1">Very Short (&lt;2h)</option>
@@ -45,11 +67,11 @@
         </select>
       </label>
 
-      <label>Year: <span id="year-label">1980–2026</span>
+      <label>Year: <span id="year-label">1960–2029</span>
         <div class="range-row">
-          <input id="filter-year-min" type="number" min="1980" max="2026" value="1980" />
+          <input id="filter-year-min" type="number" min="1960" max="2029" value="1960" />
           <span>–</span>
-          <input id="filter-year-max" type="number" min="1980" max="2026" value="2026" />
+          <input id="filter-year-max" type="number" min="1960" max="2029" value="2029" />
         </div>
       </label>
 
@@ -59,7 +81,7 @@
 
       <label class="toggle-row">
         <input id="toggle-adult" type="checkbox" />
-        <span>Show 18+ / Adult-tagged VNs</span>
+        <span>Show 18+ / Adult-tagged titles</span>
       </label>
     </div>
   </aside>
