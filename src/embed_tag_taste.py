@@ -40,7 +40,7 @@ def build_tag_embeddings(vns: pd.DataFrame, n_components: int = TAG_SVD_DIM) -> 
         for t in tags:
             if not isinstance(t, dict):
                 continue
-            tid = t.get("tag_id")
+            tid = t.get("tag_id") or t.get("name")
             w = float(t.get("weight", 0.0))
             if not tid or w <= 0:
                 continue
@@ -120,18 +120,25 @@ def run_embed_tag_taste(
     raw_dir: Path = DATA_RAW,
     interim_dir: Path = DATA_INTERIM,
     processed_dir: Path = DATA_PROCESSED,
+    interim_parquet: Path | None = None,
+    use_taste: bool = True,
+    weights: tuple[float, float, float] = BLEND_WEIGHTS,
 ) -> Path:
-    """Generate tag, taste, and blended embeddings."""
+    """Generate tag, (optional) taste, and blended embeddings."""
     processed_dir.mkdir(parents=True, exist_ok=True)
-    vns = pd.read_parquet(interim_dir / "vns.parquet", columns=["id", "tags"])
+    pq_path = interim_parquet or (interim_dir / "vns.parquet")
+    vns = pd.read_parquet(pq_path, columns=["id", "tags"])
     text_emb = np.load(processed_dir / "embeddings_text.npy")
 
     tag_emb = build_tag_embeddings(vns)
-    taste_emb = build_taste_embeddings(vns, raw_dir / "votes.parquet")
-    blended = blend_embeddings(text_emb, tag_emb, taste_emb)
-
     np.save(processed_dir / "embeddings_tag.npy", tag_emb)
-    np.save(processed_dir / "embeddings_taste.npy", taste_emb)
+    if use_taste:
+        taste_emb = build_taste_embeddings(vns, raw_dir / "votes.parquet")
+        np.save(processed_dir / "embeddings_taste.npy", taste_emb)
+    else:
+        taste_emb = np.zeros((len(vns), 1), dtype=np.float32)
+
+    blended = blend_embeddings(text_emb, tag_emb, taste_emb, weights=weights)
     out_path = processed_dir / "embeddings_blended.npy"
     np.save(out_path, blended)
     return out_path
@@ -145,6 +152,9 @@ if __name__ == "__main__":
         raw_dir=cfg.data_raw,
         interim_dir=cfg.interim_parquet.parent,
         processed_dir=cfg.data_processed,
+        interim_parquet=cfg.interim_parquet,
+        use_taste=cfg.use_taste,
+        weights=cfg.blend_weights,
     )
     arr = np.load(p)
     print(f"Saved {p} with shape {arr.shape}, dtype {arr.dtype}")

@@ -23,9 +23,13 @@ from src.config import (
 
 
 def format_vn_text(
-    title: str, tags: list[dict] | np.ndarray | None, description: str | None, top_k: int = TEXT_TOP_TAGS
+    title: str,
+    tags: list[dict] | np.ndarray | None,
+    description: str | None,
+    top_k: int = TEXT_TOP_TAGS,
+    include_title: bool = True,
 ) -> str:
-    """Format a single VN's text representation for embedding."""
+    """Format a single item's text representation for embedding (no creator names)."""
     tag_names: list[str] = []
     if tags is not None:
         for t in list(tags)[:top_k]:
@@ -34,9 +38,10 @@ def format_vn_text(
                 tag_names.append(str(name))
     tags_str = ", ".join(tag_names) if tag_names else "none"
     desc_str = (description or "").strip()
+    prefix = f"{title}. " if include_title else ""
     if desc_str:
-        return f"{title}. Tags: {tags_str}. {desc_str}"
-    return f"{title}. Tags: {tags_str}."
+        return f"{prefix}Tags: {tags_str}. {desc_str}"
+    return f"{prefix}Tags: {tags_str}."
 
 
 def run_embed_text(
@@ -44,13 +49,16 @@ def run_embed_text(
     processed_dir: Path = DATA_PROCESSED,
     model_name: str = TEXT_MODEL_NAME,
     batch_size: int = TEXT_BATCH_SIZE,
+    interim_parquet: Path | None = None,
+    include_title: bool = True,
 ) -> Path:
-    """Generate and save `embeddings_text.npy` aligned to `vns.parquet`."""
+    """Generate and save `embeddings_text.npy` aligned to the interim parquet."""
     processed_dir.mkdir(parents=True, exist_ok=True)
-    vns = pd.read_parquet(interim_dir / "vns.parquet", columns=["title", "tags", "description"])
+    pq_path = interim_parquet or (interim_dir / "vns.parquet")
+    vns = pd.read_parquet(pq_path, columns=["title", "tags", "description"])
 
     texts = [
-        format_vn_text(r.title, r.tags, r.description)
+        format_vn_text(r.title, r.tags, r.description, include_title=include_title)
         for r in vns.itertuples(index=False)
     ]
 
@@ -72,6 +80,13 @@ if __name__ == "__main__":
     from src.config import load_config, parse_medium_arg
 
     cfg = load_config(parse_medium_arg())
-    p = run_embed_text(interim_dir=cfg.interim_parquet.parent, processed_dir=cfg.data_processed)
+    p = run_embed_text(
+        interim_dir=cfg.interim_parquet.parent,
+        processed_dir=cfg.data_processed,
+        model_name=cfg.text_model_name,
+        batch_size=cfg.text_batch_size,
+        interim_parquet=cfg.interim_parquet,
+        include_title=cfg.include_title,
+    )
     arr = np.load(p)
     print(f"Saved {p} with shape {arr.shape}, dtype {arr.dtype}")
