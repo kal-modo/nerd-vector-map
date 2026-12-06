@@ -174,6 +174,12 @@ function selectVN(vn) {
   renderLayers();
 }
 
+const ADULT_TAG_RE = /hentai|ecchi|erotica|sexual|nudity|nsfw|18\+|netorare|incest|bdsm|ahegao|futanari|tentacles|rape/i;
+
+function isAdultTag(tag) {
+  return ADULT_TAG_RE.test(String(tag || ""));
+}
+
 function renderDetail(vn) {
   const panel = document.getElementById("right-panel");
   panel.classList.remove("hidden");
@@ -206,12 +212,14 @@ function renderDetail(vn) {
 
   const tagsEl = document.getElementById("detail-tags");
   tagsEl.innerHTML = "";
-  (vn.tags || []).forEach((t) => {
-    const span = document.createElement("span");
-    span.className = "tag";
-    span.textContent = t;
-    tagsEl.appendChild(span);
-  });
+  (vn.tags || [])
+    .filter((t) => showAdult || !isAdultTag(t))
+    .forEach((t) => {
+      const span = document.createElement("span");
+      span.className = "tag";
+      span.textContent = t;
+      tagsEl.appendChild(span);
+    });
 
   document.getElementById("detail-desc").textContent = vn.description || "No description available.";
 
