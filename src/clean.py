@@ -247,6 +247,20 @@ if __name__ == "__main__":
     from src.config import load_config, parse_medium_arg
 
     cfg = load_config(parse_medium_arg())
-    out_p, rep_p = run_clean(raw_dir=cfg.data_raw, interim_dir=cfg.interim_parquet.parent)
+    if cfg.medium == "vn":
+        out_p, rep_p = run_clean(raw_dir=cfg.data_raw, interim_dir=cfg.interim_parquet.parent)
+    else:
+        from src.clean_anilist import run_clean_anilist
+
+        raw_pq = cfg.data_raw / f"anilist_{cfg.medium}.parquet"
+        out_p, rep_p = run_clean_anilist(
+            medium=cfg.medium,
+            raw_parquet=raw_pq,
+            interim_parquet=cfg.interim_parquet,
+            quality_report_path=cfg.quality_report,
+            min_votes_if_no_desc=cfg.min_votes_if_no_desc,
+            target_top_n=cfg.target_top_n,
+            max_tags=cfg.max_tags,
+        )
     print(f"Wrote {out_p} and {rep_p}")
     print(rep_p.read_text(encoding="utf-8"))
