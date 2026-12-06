@@ -196,12 +196,18 @@ def run_ingest(
 
 
 if __name__ == "__main__":
-    from src.config import parse_medium_arg
+    from src.config import load_config, parse_medium_arg
 
     medium = parse_medium_arg()
-    if medium != "vn":
-        raise NotImplementedError(f"Ingestion for medium '{medium}' is not implemented yet.")
-    out = run_ingest()
-    for name, path in sorted(out.items()):
-        df = pd.read_parquet(path)
-        print(f"{name:20s} -> {len(df):>10,d} rows  ({path})")
+    if medium == "vn":
+        out = run_ingest()
+        for name, path in sorted(out.items()):
+            df = pd.read_parquet(path)
+            print(f"{name:20s} -> {len(df):>10,d} rows  ({path})")
+    else:
+        from src.ingest_anilist import run_ingest_anilist
+
+        cfg = load_config(medium)
+        out_path = run_ingest_anilist(medium=medium, raw_dir=cfg.data_raw)
+        df = pd.read_parquet(out_path)
+        print(f"anilist_{medium:12s} -> {len(df):>10,d} rows  ({out_path})")
