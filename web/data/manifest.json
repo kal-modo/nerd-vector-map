@@ -7,6 +7,11 @@
       "path": "data/anime"
     },
     {
+      "id": "manga",
+      "label": "Manga",
+      "path": "data/manga"
+    },
+    {
       "id": "vn",
       "label": "Visual Novels",
       "path": "data"
