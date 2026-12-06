@@ -174,10 +174,22 @@ function selectVN(vn) {
   renderLayers();
 }
 
-const ADULT_TAG_RE = /hentai|ecchi|erotica|sexual|nudity|nsfw|18\+|netorare|incest|bdsm|ahegao|futanari|tentacles|rape/i;
+const ADULT_TAG_RE = /\b(hentai|erotica|nudity|nsfw|18\+|netorare|incest|bdsm|ahegao|futanari|tentacles|rape|nakadashi|fellatio|boobjob|cunnilingus|nukige|paizuri|handjob|footjob|bukkake|creampie|blowjob|masturbat\w*|orgasm|defloration|bondage|femdom|molest\w*|porn|xxx|sexual content)\b/i;
 
 function isAdultTag(tag) {
-  return ADULT_TAG_RE.test(String(tag || ""));
+  const s = String(tag || "").trim();
+  if (/^no sexual content$/i.test(s) || /\bheterosexual\b/i.test(s)) return false;
+  return ADULT_TAG_RE.test(s);
+}
+
+function cleanClusterLabel(label, showAdult) {
+  const raw = String(label || "").trim();
+  if (/^Cluster \d+$/i.test(raw)) return "";
+  if (showAdult) return raw;
+  return raw
+    .split(" / ")
+    .filter((p) => !isAdultTag(p))
+    .join(" / ");
 }
 
 function renderDetail(vn) {
@@ -275,14 +287,14 @@ function renderLayers() {
     const showAdult = document.getElementById("toggle-adult").checked;
     const visibleClusters = new Set(state.filtered.map((p) => p.cluster));
     const clusterLabels = state.clusters.filter(
-      (c) => visibleClusters.has(c.id) && (showAdult || !isAdultTag(c.label))
+      (c) => visibleClusters.has(c.id) && cleanClusterLabel(c.label, showAdult).length > 0
     );
     layers.push(
       new deck.TextLayer({
         id: "cluster-labels",
         data: clusterLabels,
         getPosition: (d) => [d.centroid[0], d.centroid[1]],
-        getText: (d) => d.label,
+        getText: (d) => cleanClusterLabel(d.label, showAdult),
         getColor: [235, 240, 255, 200],
         getSize: 12,
         sizeUnits: "pixels",
