@@ -1,0 +1,43 @@
+medium: vn
+data_source:
+  type: vndb_dump
+  raw_dir: data/raw
+
+cleaning:
+  min_votes_if_no_desc: 20
+  target_top_n: 15000
+  max_tags: 40
+
+text_embedding:
+  model_name: all-MiniLM-L6-v2
+  top_tags: 10
+  batch_size: 128
+  include_title: true
+  include_creator: false
+  template: "{title}. {alt_titles}. Tags: {tags}. {description}"
+
+tag_taste_embedding:
+  tag_svd_dim: 64
+  taste_svd_dim: 64
+  min_taste_votes: 20
+  use_taste: true
+  blend_weights:
+    text: 0.5
+    tag: 0.25
+    taste: 0.25
+
+umap:
+  n_neighbors: 25
+  min_dist: 0.1
+  seed: 42
+
+hdbscan:
+  min_cluster_size: 40
+  min_samples: 10
+
+paths:
+  raw_dir: data/raw
+  interim_parquet: data/interim/vns.parquet
+  quality_report: data/interim/quality_report.json
+  processed_dir: data/processed
+  web_data_dir: web/data

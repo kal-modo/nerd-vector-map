@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VN Vector Map — Visual Novel Embedding Atlas</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/deck.gl@9.0.16/dist.min.js"></script>
+</head>
+<body>
+  <div id="map-container"></div>
+
+  <!-- Left Panel: Search & Filters -->
+  <aside id="left-panel" class="panel">
+    <div class="panel-header">
+      <h1>VN Vector Map</h1>
+      <span id="counter" class="counter">0 / 0</span>
+    </div>
+
+    <div class="search-box">
+      <input id="search-input" type="text" placeholder="Search title, year, lang..." autocomplete="off" />
+      <ul id="autocomplete-list" class="autocomplete hidden"></ul>
+    </div>
+
+    <div class="filters">
+      <label>Language
+        <select id="filter-lang">
+          <option value="">All</option>
+          <option value="ja">Japanese (ja)</option>
+          <option value="en">English (en)</option>
+          <option value="ru">Russian (ru)</option>
+          <option value="zh-Hans">Chinese Simp (zh-Hans)</option>
+          <option value="ko">Korean (ko)</option>
+        </select>
+      </label>
+
+      <label>Length
+        <select id="filter-length">
+          <option value="">All</option>
+          <option value="1">Very Short (&lt;2h)</option>
+          <option value="2">Short (2-10h)</option>
+          <option value="3">Medium (10-30h)</option>
+          <option value="4">Long (30-50h)</option>
+          <option value="5">Very Long (&gt;50h)</option>
+        </select>
+      </label>
+
+      <label>Year: <span id="year-label">1980–2026</span>
+        <div class="range-row">
+          <input id="filter-year-min" type="number" min="1980" max="2026" value="1980" />
+          <span>–</span>
+          <input id="filter-year-max" type="number" min="1980" max="2026" value="2026" />
+        </div>
+      </label>
+
+      <label>Min Rating: <span id="rating-val">0.0</span>
+        <input id="filter-rating" type="range" min="0" max="10" step="0.5" value="0" />
+      </label>
+
+      <label class="toggle-row">
+        <input id="toggle-adult" type="checkbox" />
+        <span>Show 18+ / Adult-tagged VNs</span>
+      </label>
+    </div>
+  </aside>
+
+  <!-- Right Panel: Detail & Nearest Neighbors -->
+  <aside id="right-panel" class="panel hidden">
+    <button id="close-detail" class="close-btn" aria-label="Close">×</button>
+    <div id="detail-content">
+      <div class="cover-wrap">
+        <img id="detail-cover" src="" alt="Cover" />
+      </div>
+      <h2 id="detail-title"></h2>
+      <div id="detail-meta" class="meta"></div>
+      <div id="detail-tags" class="tags"></div>
+      <p id="detail-desc" class="desc"></p>
+      <h3>Nearest Neighbors</h3>
+      <ul id="neighbor-list" class="neighbors"></ul>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>

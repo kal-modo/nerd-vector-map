@@ -1,0 +1,14 @@
+# Secrets & env
+.env
+*.env
+
+# Raw & intermediate data dumps (never commit VNDB dumps)
+data/raw/
+data/interim/
+data/processed/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
