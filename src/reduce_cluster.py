@@ -80,10 +80,12 @@ def run_reduce_cluster(
     seed: int = UMAP_SEED,
     min_cluster_size: int = HDBSCAN_MIN_CLUSTER_SIZE,
     min_samples: int = HDBSCAN_MIN_SAMPLES,
+    interim_parquet: Path | None = None,
 ) -> tuple[Path, Path]:
     """Run 2D UMAP, 10D UMAP + HDBSCAN, and TF-IDF cluster labeling."""
     processed_dir.mkdir(parents=True, exist_ok=True)
-    vns = pd.read_parquet(interim_dir / "vns.parquet", columns=["id", "tags"])
+    pq_path = interim_parquet or (interim_dir / "vns.parquet")
+    vns = pd.read_parquet(pq_path, columns=["id", "tags"])
 
     emb_path = processed_dir / "embeddings_blend.npy"
     if not emb_path.exists():
@@ -151,6 +153,12 @@ if __name__ == "__main__":
     cp, clp = run_reduce_cluster(
         interim_dir=cfg.interim_parquet.parent,
         processed_dir=cfg.data_processed,
+        n_neighbors=cfg.umap_n_neighbors,
+        min_dist=cfg.umap_min_dist,
+        seed=cfg.umap_seed,
+        min_cluster_size=cfg.hdbscan_min_cluster_size,
+        min_samples=cfg.hdbscan_min_samples,
+        interim_parquet=cfg.interim_parquet,
     )
     df = pd.read_parquet(cp)
     clusters = json.loads(clp.read_text(encoding="utf-8"))
